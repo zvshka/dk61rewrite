@@ -41,7 +41,9 @@ export async function quoteMessage(
   const textCtx = textCanvas.getContext('2d');
 
   // Получаем полные данные человека, который отправил цитируемое сообщение.
-  const name = targetMessage.author.username;
+  const author = targetMessage.author;
+  const member = targetMessage.member;
+  const name = member?.displayName ?? author.username;
 
   let content = targetMessage.content.trim();
   for (const [id, user] of targetMessage.mentions.users) {
@@ -98,7 +100,10 @@ export async function quoteMessage(
   ctx.font = applyText(canvas, name);
   ctx.fillText(name, 280, height - 180 + globalMargin);
 
-  const avatar = await loadImage(targetMessage.author.displayAvatarURL({ extension: 'jpg' }));
+  const avatarUrl = member
+    ? member.displayAvatarURL({ extension: 'jpg' })
+    : author.displayAvatarURL({ extension: 'jpg' });
+  const avatar = await loadImage(avatarUrl);
   const radius = 75;
   const avatarY = height - 210;
   ctx.beginPath();
