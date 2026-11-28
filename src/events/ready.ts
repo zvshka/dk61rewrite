@@ -5,6 +5,7 @@ import { generalConfig } from '@/configs';
 import { Discord, Injectable, Once, Schedule } from '@/decorators';
 import { Database, Logger, Scheduler, Store } from '@/services';
 import { resolveDependency, syncAllGuilds } from '@/utils/functions';
+import { env } from "@/env";
 
 @Discord()
 @Injectable()
@@ -22,6 +23,8 @@ export default class ReadyEvent {
   async clientReadyHandler([client]: [Client]) {
     // make sure all guilds are cached
     await client.guilds.fetch();
+
+    if (env.NODE_ENV === 'development') await client.clearApplicationCommands();
 
     // synchronize applications commands with Discord
     await client.initApplicationCommands();

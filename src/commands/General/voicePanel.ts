@@ -1,5 +1,4 @@
 import {
-  ActionRowBuilder,
   ButtonInteraction,
   ModalBuilder,
   ModalSubmitInteraction,
@@ -63,11 +62,10 @@ export default class VoicePanelHandler {
     const modal = new ModalBuilder()
       .setCustomId(VOICE_IDS.modalRename)
       .setTitle(localize.COMMANDS.VOICE.MODAL.RENAME_TITLE())
-      .addComponents(
-        new ActionRowBuilder<TextInputBuilder>().addComponents(
+      .addLabelComponents(label =>
+        label.setLabel(localize.COMMANDS.VOICE.MODAL.RENAME_LABEL()).setTextInputComponent(
           new TextInputBuilder()
             .setCustomId('name')
-            .setLabel(localize.COMMANDS.VOICE.MODAL.RENAME_LABEL())
             .setStyle(TextInputStyle.Short)
             .setMaxLength(MAX_NAME_LENGTH)
             .setRequired(true)
@@ -87,11 +85,10 @@ export default class VoicePanelHandler {
     const modal = new ModalBuilder()
       .setCustomId(VOICE_IDS.modalLimit)
       .setTitle(localize.COMMANDS.VOICE.MODAL.LIMIT_TITLE())
-      .addComponents(
-        new ActionRowBuilder<TextInputBuilder>().addComponents(
+      .addLabelComponents(label =>
+        label.setLabel(localize.COMMANDS.VOICE.MODAL.LIMIT_LABEL()).setTextInputComponent(
           new TextInputBuilder()
             .setCustomId('limit')
-            .setLabel(localize.COMMANDS.VOICE.MODAL.LIMIT_LABEL())
             .setStyle(TextInputStyle.Short)
             .setMinLength(1)
             .setMaxLength(2)

@@ -1,9 +1,12 @@
 export const skipDeferCommands = new Set<string>();
 
-export function SkipDefer(): MethodDecorator {
+/**
+ * @param commandName имя команды, если оно отличается от имени метода
+ */
+export function SkipDefer(commandName?: string): MethodDecorator {
   return (target, propertyKey: string | symbol) => {
-    if (typeof propertyKey === 'string') {
-      skipDeferCommands.add(propertyKey);
+    if (typeof propertyKey === 'string' || commandName) {
+      skipDeferCommands.add(commandName ?? (propertyKey as string));
     }
   };
 }

@@ -4,10 +4,10 @@ import { Attachment, Message } from 'discord.js';
 import { Buffer } from 'node:buffer';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
 import axios from 'axios';
-import { AttachmentBuilder, MessageContextMenuCommandInteraction } from 'discord.js';
+import { AttachmentBuilder, MessageContextMenuCommandInteraction, ModalSubmitInteraction } from 'discord.js';
 
 import { fillWithEmoji } from './fillWithEmoji';
-import { isNullOrWhitespace } from './string';
+import { isNullOrUndefined, isNullOrWhitespace } from './string';
 
 export const mainTextSize = 52;
 export const secondaryTextSize = 42;
@@ -22,19 +22,23 @@ const quoteWidth = 1000;
  * @private
  */
 export async function quoteMessage(
-  initiator: MessageContextMenuCommandInteraction | Message,
-  background?: Attachment
+  initiator: QuoteInitiator,
+  background?: Attachment,
+  options: QuoteOptions = {}
 ) {
   // Получаем полную информацию о сообщении.
-  const targetMessage =
+  const inlineTarget =
     initiator instanceof MessageContextMenuCommandInteraction
       ? initiator.targetMessage
-      : await initiator.fetchReference();
+      : initiator instanceof Message
+        ? await initiator.fetchReference()
+        : null;
+  const targetMessage = options.targetMessage ?? inlineTarget;
   // Если таковой нет, то кидаем ошибку.
-  if (!targetMessage) return initiator.reply('Нет сообщения для цитирования.');
+  if (!targetMessage) return replyWithText(initiator, 'Нет сообщения для цитирования.');
   // Если сообщение не содержит текст - кидаем ошибку.
   if (isNullOrWhitespace(targetMessage.content))
-    return initiator.reply('В сообщении нет текста.');
+    return replyWithText(initiator, 'В сообщении нет текста.');
 
   // Создаем канвас для отрисовки
   const textCanvas = createCanvas(quoteWidth, 500);
@@ -42,7 +46,7 @@ export async function quoteMessage(
 
   // Получаем полные данные человека, который отправил цитируемое сообщение.
   const author = targetMessage.author;
-  const member = targetMessage.member;
+  const member = options.serverIdentity === false ? null : targetMessage.member;
   const name = member?.displayName ?? author.username;
 
   let content = targetMessage.content.trim();
@@ -67,14 +71,10 @@ export async function quoteMessage(
   // Фон
   ctx.textBaseline = 'top';
 
-  if (background) {
-    const response = await axios.get(background.url, {
-      responseType: 'arraybuffer',
-    });
-    // Получаем буфер изображения
-    const imageBuffer = Buffer.from(response.data);
-    const image = await loadImage(imageBuffer);
-    ctx.drawImage(image, 0, 0, width, height);
+  const backgroundImage = await decodeBackground(background);
+
+  if (!isNullOrUndefined(backgroundImage)) {
+    ctx.drawImage(backgroundImage, 0, 0, width, height);
     ctx.globalAlpha = 0.35;
     ctx.fillStyle = `rgb(0, 0, 0)`;
     ctx.fillRect(0, 0, width, height);
@@ -112,7 +112,9 @@ export async function quoteMessage(
   ctx.clip();
   ctx.drawImage(avatar, 60, avatarY, 150, 150);
   const attachment = new AttachmentBuilder(canvas.toBuffer('image/png'), { name: 'quote.png' });
-  if (initiator instanceof MessageContextMenuCommandInteraction) {
+  if (initiator instanceof ModalSubmitInteraction) {
+    await initiator.editReply({ files: [attachment] });
+  } else if (initiator instanceof MessageContextMenuCommandInteraction) {
     await initiator.followUp({
       files: [attachment],
     });
@@ -182,6 +184,45 @@ function getLines(ctx: SKRSContext2D, text: string, maxWidth: number, font: stri
  * Посчитать высоты линии.
  * @param lines
  */
+type QuoteInitiator = MessageContextMenuCommandInteraction | Message | ModalSubmitInteraction;
+
+/** необязательные параметры: путь через модалку задаёт сообщение и стиль явно */
+export interface QuoteOptions {
+  targetMessage?: Message;
+  /** false - глобальные имя и аватар автора вместо серверных */
+  serverIdentity?: boolean;
+}
+
+/** фон необязателен: видео, битый файл или слишком большой файл просто игнорируются */
+async function decodeBackground(
+  background?: Attachment
+): Promise<Awaited<ReturnType<typeof loadImage>> | undefined> {
+  if (isNullOrUndefined(background)) return undefined;
+
+  const contentType = background.contentType ?? '';
+  // явный не-образ отсекаем сразу, неизвестный тип пробуем декодировать
+  if (contentType !== '' && !contentType.startsWith('image/')) return undefined;
+
+  try {
+    const response = await axios.get(background.url, {
+      responseType: 'arraybuffer',
+      timeout: 10_000,
+      maxContentLength: 10 * 1024 * 1024,
+    });
+
+    return await loadImage(Buffer.from(response.data));
+  } catch {
+    return undefined;
+  }
+}
+
+/** отвечает на ошибку в зависимости от того, откуда пришёл вызов */
+function replyWithText(initiator: QuoteInitiator, text: string) {
+  if (initiator instanceof ModalSubmitInteraction) return initiator.editReply({ content: text });
+
+  return initiator.reply(text);
+}
+
 function calcHeight(lines: string | any[]) {
   return lines.length * 52 + lines.length * 23;
 }
